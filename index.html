@@ -50,6 +50,9 @@ button.main{background:var(--ink);color:var(--card);font-weight:600}
 <h2>2. Porões</h2>
 <p>Com a capacidade informada, volume = capacidade × altura do cavaco ÷ altura total. Sem ela, volume = comprimento × largura × altura do cavaco × coeficiente de forma. Meça a altura desde o fundo do porão; para várias medições, separe por ponto e vírgula. O coeficiente desconta as paredes inclinadas (1 = porão retangular). Porão ainda vazio = 0. A altura total serve para o gráfico mostrar quanto falta para encher.</p>
 <div>Coeficiente de forma <input id="coef" style="max-width:8rem" placeholder="1"></div>
+<div class="hold" id="all"><b class="wide">Porões iguais? Preencha uma vez e aplique a todos</b>
+<label>Quantidade de porões<input id="all_n"></label><label>Altura total (m)<input id="all_tot"></label><label>Capacidade de cada um (m³)<input id="all_cap"></label>
+<div class="wide"><button id="apply" style="margin:0">Aplicar a todos os porões</button> <span id="amsg" role="status"></span></div></div>
 <div id="holds"></div>
 <button id="add">Adicionar porão</button>
 
@@ -160,11 +163,16 @@ $('pos').oninput=e=>{e.stopPropagation();at=+$('pos').value;chart()};
 $('when').oninput=e=>e.stopPropagation();
 $('prev').onclick=()=>{at--;chart()};$('next').onclick=()=>{at++;chart()};
 // No claude.ai o histórico fica na conta; em outro endereço, só neste navegador
+function setAll(n,tot,cap){if(n){while($('holds').children.length<n)addHold({...holdData().pop(),hs:'0'});while($('holds').children.length>n)$('holds').lastChild.remove()}
+for(const e of $('holds').children)for(const[k,v]of[['tot',tot],['cap',cap]])if(v)e.querySelector(`[data-k=${k}]`).value=v;calc()}
+$('apply').onclick=()=>{const g=k=>$('all_'+k).value.trim(),n=g('n')?num(g('n')):0,bad=(k,f)=>g(k)&&!(f(g(k))>0);
+if(!g('n')&&!g('tot')&&!g('cap')){$('amsg').textContent='Preencha ao menos um dos campos.';return}
+if(bad('tot',num)||bad('cap',ton)||(g('n')&&!(Number.isInteger(n)&&n>0&&n<=20))){$('amsg').textContent='Confira os números (até 20 porões).';return}
+setAll(n,g('tot'),g('cap'));$('amsg').textContent='Aplicado a todos os porões.'};
 // Dados fixos do navio guardados na conta (nunca no código): aplicados uma vez a todos os porões
 async function ship(){try{const g=await db.doc('navio/atual').get(),n=g.exists&&g.data(),K=KEY+'-navio';if(!n||localStorage.getItem(K)==n.v)return;
-if(n.n){while($('holds').children.length<n.n)addHold({...holdData().pop(),hs:'0'});while($('holds').children.length>n.n)$('holds').lastChild.remove()}
-for(const e of $('holds').children)for(const k of['tot','cap'])if(n[k])e.querySelector(`[data-k=${k}]`).value=n[k];
-localStorage.setItem(K,n.v);calc();say(`Dados do navio aplicados a todos os porões: altura total de ${n.tot} m e capacidade de ${n.cap} m³.`)}catch(e){console.error(e)}}
+setAll(n.n,n.tot,n.cap);
+localStorage.setItem(K,n.v);say(`Dados do navio aplicados a todos os porões: altura total de ${n.tot} m e capacidade de ${n.cap} m³.`)}catch(e){console.error(e)}}
 async function open(){let kind='';try{const d=await Promise.race([Promise.resolve(window.claude?.use?.('db')),new Promise(r=>setTimeout(r,10000))]);
 if(d){const n=await d.doc('historico/atual').get();if(!n.exists&&n.metadata?.fromCache)throw 0;db=d;logs=n.exists?JSON.parse(JSON.stringify(n.data().logs||[])):[];kind='O histórico fica salvo na sua conta.';await ship()}}catch(e){db=null;console.error(e)}
 if(!db){try{logs=JSON.parse(localStorage.getItem(LK))||[]}catch(e){}kind='O histórico fica salvo só neste navegador. Use sempre o mesmo computador e não limpe os dados do navegador.'}
@@ -177,5 +185,7 @@ $('clr').onclick=()=>{if($('clr').dataset.ok){load({});$('note').hidden=true;$('
 $('ex').onclick=()=>{const f={lbp:'225',umid:'45',uref:'45'},I=[6.2,6.2,6.52,6.52,6.9,6.9,0,0,0,23850,56.2,1.8,612,600,1.018,10800,230,1050,170,219.7],E=[12.1,12.1,12.42,12.42,12.8,12.8,0,0,0,58400,63.5,2.2,818,800,1.02,2050,190,820,125,170];
 F.forEach(([k],n)=>{f['i_'+k]=String(I[n]);f['f_'+k]=String(E[n])});
 load({f,h:Array(6).fill({len:'25',wid:'30',tot:'25',hs:'22,7'}),demo:true});$('note').hidden=false};
-let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}if(s.f&&s.f.uref===undefined)s.f.uref=s.f.umid;load(s);if(!s.f?.lbp)$('ex').click();else $('note').hidden=!demo;open();
+let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}if(s.f&&s.f.uref===undefined)s.f.uref=s.f.umid;// Dados salvos antes do gráfico: os porões do exemplo ganham a altura total do exemplo
+for(const h of s.h||[])if(!h.tot&&!h.cap&&h.len=='25'&&h.wid=='30')h.tot='25';
+load(s);if(!s.f?.lbp)$('ex').click();else $('note').hidden=!demo;open();
 </script></body></html>
