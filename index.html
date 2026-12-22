@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fator de estiva pelo draft medido</title>
+<meta name="description" content="Calculadora de carregamento de cavaco de madeira em navio. Recebe draft survey inicial e final, alturas de carga nos porões e umidade, e calcula o peso carregado, o volume ocupado e o fator de estiva, que acompanha a umidade informada.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#eef2f3;--card:#fff;--ink:#12303f;--mut:#56707c;--line:#c5d3d9;--hull:#8e2f25;--chip:#c99a55}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f2029;--card:#172d38;--ink:#e6eff2;--mut:#9ab2bd;--line:#32505e;--hull:#e0796b;--chip:#b98b49}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f2029;--card:#172d38;--ink:#e6eff2;--mut:#9ab2bd;--line:#32505e;--hull:#e0796b;--chip:#b98b49}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:60rem;margin:auto;padding:1.2rem}
+h1{font-size:1.7rem;margin:.2rem 0;border-bottom:5px solid var(--hull);padding-bottom:.5rem}
+h2{font-size:1.15rem;margin:1.8rem 0 .5rem}p{color:var(--mut);margin:.3rem 0 .8rem}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--card)}
+td,th{border:1px solid var(--line);padding:.3rem .5rem;text-align:left}
+input{width:100%;min-width:5rem;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:3px;padding:.3rem}
+button{font:inherit;padding:.45rem .9rem;border:1px solid var(--ink);background:var(--card);color:var(--ink);border-radius:3px;cursor:pointer;margin:.6rem .4rem 0 0}
+.hold{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--chip);padding:.8rem;margin-bottom:.6rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem}
+label{font-size:.85rem;color:var(--mut)}.wide{grid-column:1/-1}
+#out{background:var(--card);border-top:5px solid var(--hull);padding:1rem;margin-top:1.5rem}
+#sf{font-size:2.6rem;font-weight:700;line-height:1.1}
+</style></head><body><main>
+<h1>Fator de estiva pelo draft medido</h1>
+<p>Peso pelo draft survey, volume pelas alturas nos porões. Unidades métricas; vírgula ou ponto decimal.</p>
+<button id="ex">Preencher com exemplo</button><button id="clr">Limpar tudo</button>
+
+<p id="note" hidden>Exemplo montado com fontes diferentes, não é uma viagem real. Draft survey ilustrativo de um graneleiro (tidesignalnews.com; os valores absolutos de MTC foram arbitrados, mantendo a diferença publicada). Dimensões dos 6 porões (25 × 30 m), alturas de 22,7 m e umidade de 45% são fictícias.</p>
+<h2>1. Draft survey</h2>
+<p>BB = bombordo, BE = boreste. Distâncias das marcas: vante, positiva se a marca está a ré da PV; meio, positiva se a ré da meia-nau; ré, positiva se a vante da PR. LCF positivo a ré da meia-nau.</p>
+<div>LBP (m) <input id="lbp" style="max-width:8rem"></div>
+<div class="scroll"><table id="ds"><tr><th>Dado</th><th>Inicial</th><th>Final</th></tr></table></div>
+
+<h2>2. Porões</h2>
+<p>Volume estimado = comprimento × largura × altura do cavaco × coeficiente de forma. Meça a altura desde o fundo do porão; para várias medições, separe por ponto e vírgula. O coeficiente desconta as paredes inclinadas (1 = porão retangular).</p>
+<div>Coeficiente de forma <input id="coef" style="max-width:8rem" placeholder="1"></div>
+<div id="holds"></div>
+<button id="add">Adicionar porão</button>
+
+<h2>3. Umidade do cavaco</h2>
+<p>Mude a umidade da carga e o fator de estiva muda na hora.</p>
+<div><b>Umidade da carga</b> <input id="umid" style="max-width:8rem;border:2px solid var(--chip)" aria-label="Umidade da carga em porcentagem"> % (base úmida)</div>
+<div style="margin-top:.6rem">Umidade quando o draft foi medido <input id="uref" style="max-width:8rem" aria-label="Umidade quando o draft foi medido, em porcentagem"> % (base úmida)</div>
+<p>A segunda é a referência: o peso do draft já inclui a água daquele momento. Ao lançar um draft novo, atualize as duas.</p>
+
+<div id="out" aria-live="polite"></div>
+</main><script>
+const F=[['fps','Calado vante BB (m)'],['fss','Calado vante BE (m)'],['mps','Calado meio BB (m)'],['mss','Calado meio BE (m)'],['aps','Calado ré BB (m)'],['ass','Calado ré BE (m)'],['df','Distância marcas vante (m)'],['dm','Distância marcas meio (m)'],['da','Distância marcas ré (m)'],['disp','Deslocamento de tabela no MMM (t)'],['tpc','TPC (t/cm)'],['lcf','LCF (m)'],['mp','MTC em MMM + 0,5 m'],['mm','MTC em MMM − 0,5 m'],['rho','Densidade da água (t/m³)'],['bal','Lastro (t)'],['fw','Água doce (t)'],['fo','Óleo pesado (t)'],['do','Diesel (t)'],['oth','Outros pesos variáveis (t)']];
+const H=[['len','Comprimento do porão (m), fixo do navio'],['wid','Largura do porão (m), fixa do navio'],['hs','Altura vertical do cavaco após nivelamento (m)']];
+const $=i=>document.getElementById(i),KEY='fator-estiva-cavaco';
+const num=s=>{s=String(s??'').trim();if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return s===''?NaN:Number(s)};
+// Pesos em toneladas: "10.800" é lido como 10800
+const TON=['disp','bal','fw','fo','do','oth'],ton=s=>{s=String(s??'').trim();return num(/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,''):s)};
+const fmt=(v,d=3)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+F.forEach(([k,l])=>$('ds').insertAdjacentHTML('beforeend',`<tr><td>${l}</td><td><input inputmode="text" id="i_${k}" aria-label="${l}, inicial"></td><td><input id="f_${k}" aria-label="${l}, final"></td></tr>`));
+function addHold(d={}){const e=document.createElement('div');e.className='hold';
+e.innerHTML=H.map(([k,l])=>`<label${k=='hs'?' class="wide"':''}>${l}<input data-k="${k}"></label>`).join('')+'<div class="wide"><span></span></div><button>Remover porão</button>';
+e.querySelectorAll('input').forEach(i=>i.value=d[i.dataset.k]||'');
+e.querySelector('button').onclick=()=>{e.remove();calc()};$('holds').append(e)}
+function survey(p,lbp){const v={};for(const[k,l]of F){v[k]=(TON.includes(k)?ton:num)($(p+k).value);if(isNaN(v[k])){if(['bal','fw','fo','do','oth','df','dm','da'].includes(k))v[k]=0;else throw`Preencha "${l}" no survey ${p=='i_'?'inicial':'final'}.`}}
+const Fm=(v.fps+v.fss)/2,Mm=(v.mps+v.mss)/2,Am=(v.aps+v.ass)/2,t=(Am-Fm)/(lbp-v.df-v.da);
+const Fw=Fm-v.df*t,M=Mm-v.dm*t,A=Am+v.da*t,T=A-Fw,mmm=(Fw+6*M+A)/8;
+const c1=T*100*v.tpc*v.lcf/lbp,c2=50*T*T*(v.mp-v.mm)/lbp,d=(v.disp+c1+c2)*v.rho/1.025;
+return{mmm,T,c1,c2,d,net:d-v.bal-v.fw-v.fo-v.do-v.oth}}
+function holdsVol(){let tot=0,err='';const c=$('coef').value.trim()?num($('coef').value):1;[...$('holds').children].forEach((e,n)=>{const g=k=>num(e.querySelector(`[data-k=${k}]`).value),span=e.querySelector('span');
+const hs=e.querySelector('[data-k=hs]').value.split(';').map(num).filter(x=>!isNaN(x));
+const V=g('len')*g('wid')*(hs.reduce((a,b)=>a+b,0)/hs.length)*c;
+if(!(V>0)){span.textContent=`Porão ${n+1}: informe comprimento, largura e altura.`;err=`Revise o porão ${n+1} e o coeficiente de forma.`;return}
+tot+=V;span.textContent=`Porão ${n+1}: ${fmt(V,0)} m³ estimados`});
+if(!err&&!tot)err='Adicione ao menos um porão.';return{tot,err}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({f:Object.fromEntries([...document.querySelectorAll('input[id]')].map(i=>[i.id,i.value])),h:[...$('holds').children].map(e=>Object.fromEntries([...e.querySelectorAll('input')].map(i=>[i.dataset.k,i.value])))}))}catch(e){}}
+function calc(){save();const o=$('out'),vol=holdsVol();try{
+const lbp=num($('lbp').value);if(!(lbp>0))throw'Informe a LBP para começar.';
+const a=survey('i_',lbp),b=survey('f_',lbp),W=b.net-a.net;if(!(W>0))throw'O peso carregado deu zero ou negativo. Confira os calados e os pesos deduzidos.';
+if(vol.err)throw vol.err;const sf=vol.tot/W,u=num($('umid').value),u0=num($('uref').value),okU=x=>x>=0&&x<100,both=okU(u)&&okU(u0);
+// Mesmo cavaco seco no mesmo volume: o peso muda com a água
+const P=both?W*(100-u0)/(100-u):W,sfu=vol.tot/P,moved=both&&Math.abs(u-u0)>1e-9;
+const rows=[['Calado médio dos quartos (m)','mmm'],['Trim corrigido (m)','T'],['1ª correção de trim (t)','c1'],['2ª correção de trim (t)','c2'],['Deslocamento corrigido (t)','d'],['Deslocamento líquido (t)','net']];
+o.innerHTML=`<div>Fator de estiva${both?` com ${fmt(u,1)}% de umidade`:''}</div><div id="sf">${fmt(sfu)} m³/t</div><p>${fmt(sfu*35.8814,2)} pés³/long ton${moved?`<br>Estimado a partir do draft, supondo a mesma compactação. Medido, com ${fmt(u0,1)}%: <b>${fmt(sf)} m³/t</b> (diferença de ${sfu>sf?'+':''}${fmt((sfu/sf-1)*100,1)}%)`:both?'<br>Medido pelo draft':''}</p>${both?'':'<p><b>Preencha as duas umidades (0 a menos de 100%) para o fator acompanhar a umidade.</b></p>'}${sf<1.5||sf>4?`<div style="border-left:6px solid var(--hull);padding:.2rem .8rem;margin:1rem 0"><b>Fator fora do comum para cavaco (cerca de 2,0 a 3,5 m³/t).</b> O peso é do navio inteiro, e há ${$('holds').children.length} ${$('holds').children.length==1?'porão cadastrado':'porões cadastrados'}. Confira se faltam porões, ou se os calados são de outro navio ou momento.</div>`:''}
+<p>Carga pelo draft survey: <b>${fmt(W,1)} t</b><br>${moved?`Carga prevista com ${fmt(u,1)}% de umidade: <b>${fmt(P,1)} t</b><br>`:''}Volume ocupado: <b>${fmt(vol.tot,0)} m³</b><br>Densidade (peso ÷ volume): <b>${fmt(P/vol.tot)} t/m³</b></p>`+
+(both?`<p>Peso seco (BDMT): <b>${fmt(W*(1-u0/100),1)} t</b><br>Fator de estiva em base seca: <b>${fmt(sf/(1-u0/100))} m³/t seca</b></p>`:'')+
+`<div class="scroll"><table><tr><th>Memória de cálculo</th><th>Inicial</th><th>Final</th></tr>${rows.map(([l,k])=>`<tr><td>${l}</td><td>${fmt(a[k])}</td><td>${fmt(b[k])}</td></tr>`).join('')}</table></div>`
+}catch(m){o.textContent=m}}
+function load(d){document.querySelectorAll('input[id]').forEach(i=>i.value=d.f?.[i.id]||'');$('holds').innerHTML='';(d.h?.length?d.h:[{}]).forEach(addHold);calc()}
+document.addEventListener('input',calc);
+$('add').onclick=()=>{addHold();calc()};
+$('clr').onclick=()=>{if($('clr').dataset.ok){load({});$('clr').textContent='Limpar tudo';delete $('clr').dataset.ok}else{$('clr').dataset.ok=1;$('clr').textContent='Clique de novo para apagar'}};
+$('ex').onclick=()=>{const f={lbp:'225',umid:'45',uref:'45'},I=[6.2,6.2,6.52,6.52,6.9,6.9,0,0,0,23850,56.2,1.8,612,600,1.018,10800,230,1050,170,219.7],E=[12.1,12.1,12.42,12.42,12.8,12.8,0,0,0,58400,63.5,2.2,818,800,1.02,2050,190,820,125,170];
+F.forEach(([k],n)=>{f['i_'+k]=String(I[n]);f['f_'+k]=String(E[n])});
+load({f,h:Array(6).fill({len:'25',wid:'30',hs:'22,7'})});$('note').hidden=false};
+let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}if(s.f&&s.f.uref===undefined)s.f.uref=s.f.umid;load(s);if(!s.f?.lbp)$('ex').click();
+</script></body></html>
