@@ -41,7 +41,8 @@ button.main{background:var(--ink);color:var(--card);font-weight:600}
 <p>Peso pelo draft survey, volume pelas alturas nos porões. Unidades métricas; vírgula ou ponto decimal.</p>
 <button id="ex">Preencher com exemplo</button><button id="clr">Limpar tudo</button>
 
-<p id="note" hidden>Exemplo montado com fontes diferentes, não é uma viagem real. Draft survey ilustrativo de um graneleiro (tidesignalnews.com; os valores absolutos de MTC foram arbitrados, mantendo a diferença publicada). Dimensões dos 6 porões (25 × 30 m), altura total de 25 m, alturas de carga de 22,7 m, histórico do gráfico e umidade de 45% são fictícias.</p>
+<p id="note" hidden>Exemplo com o cavaqueiro PAX SILVA (194 m entre perpendiculares, boca de 32,2 m, 6 porões), carregado cheio. Publicados na revista <a href="https://www.jsea.or.jp/wp_2022/wp-content/uploads/2015/06/Sea327.pdf">SEA-Japan 327</a>: calado máximo de 11,178 m, porte de 46.900 t e capacidade total de 102.040 m³. Estimados: calados de chegada, deslocamentos, TPC, MTC, LCF, lastro e consumíveis. Fictícios: altura dos porões, umidade e histórico do gráfico.</p>
+<p id="pnote" hidden></p>
 <h2>1. Draft survey</h2>
 <p>BB = bombordo, BE = boreste. Distâncias das marcas: vante, positiva se a marca está a ré da PV; meio, positiva se a ré da meia-nau; ré, positiva se a vante da PR. LCF positivo a ré da meia-nau.</p>
 <div>LBP (m) <input id="lbp" style="max-width:8rem"></div>
@@ -102,7 +103,8 @@ if(!err&&!tot)err='Informe a altura do cavaco em ao menos um porão.';return{tot
 const fields=()=>[...document.querySelectorAll('input[id]')].filter(i=>i.id!='when'&&i.id!='pos');
 const holdData=()=>[...$('holds').children].map(e=>Object.fromEntries([...e.querySelectorAll('input')].map(i=>[i.dataset.k,i.value])));
 function save(){try{localStorage.setItem(KEY,JSON.stringify({f:Object.fromEntries(fields().map(i=>[i.id,i.value])),h:holdData(),demo}))}catch(e){}}
-let cur=null,demo=false;
+const REF=[[6.0, 6.0, 6.6, 6.6, 7.2, 7.2, 0, 0, 0, 32110, 53.5, 1.5, 622, 610, 1.025, 19934, 250, 1200, 80, 300],[11.178, 11.178, 11.178, 11.178, 11.178, 11.178, 0, 0, 0, 57300, 56.3, 3.0, 768, 752, 1.025, 300, 200, 1100, 70, 300]],EX=REF.map(a=>a.join()).join('|');
+let cur=null,demo=false,prof=null,logs=[],at=1e9,sel=0,db=null,ready=false;
 function calc(){save();cur=null;const o=$('out'),vol=holdsVol();try{
 const lbp=num($('lbp').value);if(!(lbp>0))throw'Informe a LBP para começar.';
 const a=survey('i_',lbp),b=survey('f_',lbp),W=b.net-a.net;if(!(W>0))throw'O peso carregado deu zero ou negativo. Confira os calados e os pesos deduzidos.';
@@ -116,10 +118,10 @@ o.innerHTML=`<div>Fator de estiva${both?` com ${fmt(u,1)}% de umidade`:''}</div>
 (both?`<p>Peso seco (BDMT): <b>${fmt(W*(1-u0/100),1)} t</b><br>Fator de estiva em base seca: <b>${fmt(sf/(1-u0/100))} m³/t seca</b></p>`:'')+
 `<div class="scroll"><table><tr><th>Memória de cálculo</th><th>Inicial</th><th>Final</th></tr>${rows.map(([l,k])=>`<tr><td>${l}</td><td>${fmt(a[k])}</td><td>${fmt(b[k])}</td></tr>`).join('')}</table></div>`
 }catch(m){o.textContent=m}
-at=1e9;chart()}
+at=1e9;const q=prof?.f&&['i_disp','f_disp','f_mps'].every(k=>$(k).value==prof.f[k]);$('pnote').hidden=!q;if(q)$('pnote').textContent=prof.note;chart()}
 
 // ---- Histórico e gráfico de ocupação ----
-let logs=[],at=1e9,sel=0,db=null,ready=false;
+
 const LK=KEY+'-historico',pad=n=>String(n).padStart(2,'0');
 const stamp=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const day=t=>{const d=new Date(t);return`${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -169,22 +171,41 @@ $('apply').onclick=()=>{const g=k=>$('all_'+k).value.trim(),n=g('n')?num(g('n'))
 if(!g('n')&&!g('tot')&&!g('cap')){$('amsg').textContent='Preencha ao menos um dos campos.';return}
 if(bad('tot',num)||bad('cap',ton)||(g('n')&&!(Number.isInteger(n)&&n>0&&n<=20))){$('amsg').textContent='Confira os números (até 20 porões).';return}
 setAll(n,g('tot'),g('cap'));$('amsg').textContent='Aplicado a todos os porões.'};
+// Reconhece os calados de exemplo intactos: só eles podem ser trocados
+function isOld(){const sig=['i_','f_'].map(q=>F.map(([k])=>$(q+k).value).join()).join('|');
+return sig=='6.2,6.2,6.52,6.52,6.9,6.9,0,0,0,23850,56.2,1.8,612,600,1.018,10800,230,1050,170,219.7|12.1,12.1,12.42,12.42,12.8,12.8,0,0,0,58400,63.5,2.2,818,800,1.02,2050,190,820,125,170'||sig==EX}
+// Sem conta: troca os calados do exemplo antigo pelos do PAX SILVA, com o calado final estimado para o volume atual
+function reference(){const K=KEY+'-ref';try{prof=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(prof){calc();return}
+if(!isOld()||$('i_disp').value!='23850')return;
+if(holdData().every(h=>h.tot=='25'&&h.len=='25'&&!h.cap)){$('ex').click();return}
+const V=holdsVol();if(V.err||V.tot>102040)return;
+const [I,E]=REF;$('lbp').value='194';F.forEach(([k],n)=>{$('i_'+k).value=I[n];$('f_'+k).value=E[n]});
+const D=Math.round(survey('i_',194).net+V.tot/2.271+1970),T=11.178*(D/57300)**(1/1.0992);
+for(const k of['fps','fss','mps','mss','aps','ass'])$('f_'+k).value=T.toFixed(2).replace('.',',');
+$('f_disp').value=D;$('f_tpc').value=(1.0992*D/T/100).toFixed(1).replace('.',',');demo=false;$('note').hidden=true;
+prof={f:Object.fromEntries(['i_disp','f_disp','f_mps'].map(k=>[k,$(k).value])),note:'Calados de referência, não medidos no seu navio: casco do cavaqueiro PAX SILVA (194 m entre perpendiculares). O calado final foi estimado para o volume dos seus porões, com o fator desse navio cheio no calado máximo (2,27 m³/t). Troque pelos calados do seu draft survey.'};
+localStorage.setItem(K,JSON.stringify(prof));calc()}
 // Dados fixos do navio guardados na conta (nunca no código): aplicados uma vez a todos os porões
-async function ship(){try{const g=await db.doc('navio/atual').get(),n=g.exists&&g.data(),K=KEY+'-navio';if(!n||localStorage.getItem(K)==n.v)return;
-setAll(n.n,n.tot,n.cap);
-localStorage.setItem(K,n.v);say(`Dados do navio aplicados a todos os porões: altura total de ${n.tot} m e capacidade de ${n.cap} m³.`)}catch(e){console.error(e)}}
+async function ship(){try{const g=await db.doc('navio/atual').get(),n=g.exists&&g.data(),K=KEY+'-navio';if(!n)return;prof=n;const had=localStorage.getItem(K);if(had==n.v){calc();return}
+// Calados do navio de referência entram só no lugar dos calados de exemplo, nunca dos digitados
+const old=isOld();
+if(n.f&&old){for(const k in n.f)$(k).value=n.f[k];setAll(n.n,n.tot,n.cap);for(const e of $('holds').children)e.querySelector('[data-k=hs]').value=n.hs;demo=false;$('note').hidden=true;calc()}
+else if(!had)setAll(0,n.tot,n.cap);
+localStorage.setItem(K,n.v);say('Dados do navio aplicados.')}catch(e){console.error(e)}}
 async function open(){let kind='';try{const d=await Promise.race([Promise.resolve(window.claude?.use?.('db')),new Promise(r=>setTimeout(r,10000))]);
 if(d){const n=await d.doc('historico/atual').get();if(!n.exists&&n.metadata?.fromCache)throw 0;db=d;logs=n.exists?JSON.parse(JSON.stringify(n.data().logs||[])):[];kind='O histórico fica salvo na sua conta.';await ship()}}catch(e){db=null;console.error(e)}
-if(!db){try{logs=JSON.parse(localStorage.getItem(LK))||[]}catch(e){}kind='O histórico fica salvo só neste navegador. Use sempre o mesmo computador e não limpe os dados do navegador.'}
+if(!db){reference();try{logs=JSON.parse(localStorage.getItem(LK))||[]}catch(e){}kind='O histórico fica salvo só neste navegador. Use sempre o mesmo computador e não limpe os dados do navegador.'}
 $('where').textContent=kind;ready=true;at=1e9;chart()}
 
 function load(d){demo=!!d.demo;fields().forEach(i=>i.value=d.f?.[i.id]||'');$('holds').innerHTML='';(d.h?.length?d.h:[{}]).forEach(addHold);calc()}
 document.addEventListener('input',calc);
 $('add').onclick=()=>{const l=holdData().pop();addHold(l?{...l,hs:'0'}:{});calc()};
 $('clr').onclick=()=>{if($('clr').dataset.ok){load({});$('note').hidden=true;$('clr').textContent='Limpar tudo';delete $('clr').dataset.ok}else{$('clr').dataset.ok=1;$('clr').textContent='Clique de novo para apagar'}};
-$('ex').onclick=()=>{const f={lbp:'225',umid:'45',uref:'45'},I=[6.2,6.2,6.52,6.52,6.9,6.9,0,0,0,23850,56.2,1.8,612,600,1.018,10800,230,1050,170,219.7],E=[12.1,12.1,12.42,12.42,12.8,12.8,0,0,0,58400,63.5,2.2,818,800,1.02,2050,190,820,125,170];
+
+$('ex').onclick=()=>{const f={lbp:'194',umid:'45',uref:'45'},[I,E]=REF;
 F.forEach(([k],n)=>{f['i_'+k]=String(I[n]);f['f_'+k]=String(E[n])});
-load({f,h:Array(6).fill({len:'25',wid:'30',tot:'25',hs:'22,7'}),demo:true});$('note').hidden=false};
+load({f,h:Array(6).fill({tot:'22',cap:'17.006,7',hs:'22'}),demo:true});$('note').hidden=false};
 let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}if(s.f&&s.f.uref===undefined)s.f.uref=s.f.umid;// Dados salvos antes do gráfico: os porões do exemplo ganham a altura total do exemplo
 for(const h of s.h||[])if(!h.tot&&!h.cap&&h.len=='25'&&h.wid=='30')h.tot='25';
 load(s);if(!s.f?.lbp)$('ex').click();else $('note').hidden=!demo;open();
